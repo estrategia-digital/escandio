@@ -649,6 +649,12 @@ class VisitaServicio():
             parametros['guia_desde'] = nuevo_desde
         return {'error': False, 'cantidad': cantidad, 'descartadas': descartadas, 'sin_ubicar': sin_ubicar, 'errores_guia': errores_guia, 'duplicadas': duplicadas, 'visitas_creadas': visitas_creadas}
 
+    RECHAZOS_TERMINALES = re.compile(r'ya tiene una novedad registrada|la gu[ií]a no existe', re.IGNORECASE)
+
+    @classmethod
+    def es_rechazo_terminal(cls, mensaje):
+        return bool(mensaje and cls.RECHAZOS_TERMINALES.search(mensaje))
+
     @staticmethod
     def entrega_complemento(visita: RutVisita, imagenes_b64, firmas_b64, datos_entrega):
         if visita.fecha_entrega is None:
@@ -673,7 +679,11 @@ class VisitaServicio():
             visita.save(update_fields=['estado_entregado_complemento'])
             return {'error': False}
         if respuesta.get('rechazo'):
-            VisitaServicio._sumar_intento_complemento(visita)
+            if VisitaServicio.es_rechazo_terminal(respuesta.get('mensaje')):
+                visita.entrega_complemento_terminal = True
+                visita.save(update_fields=['entrega_complemento_terminal'])
+            else:
+                VisitaServicio._sumar_intento_complemento(visita)
         return respuesta
 
     @staticmethod

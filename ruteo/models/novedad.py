@@ -20,6 +20,7 @@ class RutNovedad(models.Model):
     estado_solucion = models.BooleanField(default = False)
     nuevo_complemento = models.BooleanField(default = False)
     nuevo_complemento_intentos = models.PositiveIntegerField(default=0)
+    nuevo_complemento_terminal = models.BooleanField(default = False)
     movil_token = models.CharField(max_length=50, null=True)
     creado_por_id = models.IntegerField(null=True)
     origen = models.CharField(max_length=20, choices=ORIGEN_CHOICES, null=True)

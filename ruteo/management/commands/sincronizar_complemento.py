@@ -20,6 +20,7 @@ class Command(BaseCommand):
         parser.add_argument('--schema', help='Procesa solo el contenedor indicado (schema_name).')
         parser.add_argument('--solo-entregas', action='store_true', help='Sincroniza solo entregas.')
         parser.add_argument('--solo-novedades', action='store_true', help='Sincroniza solo novedades.')
+        parser.add_argument('--reintentar-descartadas', action='store_true', help='Reintenta las descartadas no terminales (ej. guias despachadas luego en Semantica).')
 
     def handle(self, *args, **options):
         self._logger = self._configurar_logger()
@@ -29,6 +30,7 @@ class Command(BaseCommand):
 
         hacer_entregas = not options['solo_novedades']
         hacer_novedades = not options['solo_entregas']
+        reintentar = options['reintentar_descartadas']
 
         self._log(f'inicio ({timezone.now():%Y-%m-%d %H:%M:%S})')
         contenedores_activos = 0
@@ -41,9 +43,9 @@ class Command(BaseCommand):
                         continue
                     contenedores_activos += 1
                     if hacer_entregas:
-                        self._procesar(contenedor.schema_name, 'entregas', ComplementoServicio.sincronizar_entregas, totales)
+                        self._procesar(contenedor.schema_name, 'entregas', ComplementoServicio.sincronizar_entregas, totales, reintentar)
                     if hacer_novedades:
-                        self._procesar(contenedor.schema_name, 'novedades', ComplementoServicio.sincronizar_novedades, totales)
+                        self._procesar(contenedor.schema_name, 'novedades', ComplementoServicio.sincronizar_novedades, totales, reintentar)
             except Exception as e:
                 self._log(f'{contenedor.schema_name}: ERROR - {e}', error=True)
 
@@ -53,8 +55,8 @@ class Command(BaseCommand):
             f"{totales['descartadas']} descartadas"
         )
 
-    def _procesar(self, schema, tipo, sincronizar, totales):
-        resultado = self._drenar(sincronizar)
+    def _procesar(self, schema, tipo, sincronizar, totales, reintentar=False):
+        resultado = self._drenar(sincronizar, reintentar)
         totales['procesadas'] += resultado['procesadas']
         totales['fallidas'] += resultado['fallidas']
         totales['descartadas'] += resultado['descartadas']
@@ -65,16 +67,16 @@ class Command(BaseCommand):
             )
 
     @staticmethod
-    def _drenar(sincronizar):
+    def _drenar(sincronizar, reintentar=False):
         procesadas = 0
         fallidas = 0
         descartadas = 0
-        for _ in range(MAX_LOTES_POR_TENANT):
-            resultado = sincronizar()
+        for i in range(MAX_LOTES_POR_TENANT):
+            resultado = sincronizar(reiniciar_descartadas=reintentar and i == 0)
             procesadas += resultado['procesadas']
             fallidas = len(resultado['fallidas'])
             descartadas = resultado['descartadas']
-            if resultado['procesadas'] == 0 or resultado['sin_procesar'] == 0:
+            if resultado['conexion_error'] or resultado['sin_procesar'] == 0:
                 break
         return {'procesadas': procesadas, 'fallidas': fallidas, 'descartadas': descartadas}
 

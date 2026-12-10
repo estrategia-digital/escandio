@@ -1581,11 +1581,14 @@ class RutVisitaViewSet(RolMixin, viewsets.ModelViewSet):
 
     @action(detail=False, methods=["get"], url_path=r'entrega-complemento/resumen',)
     def entrega_complemento_resumen_action(self, request):
-        pendientes = RutVisita.objects.filter(estado_entregado=True, estado_entregado_complemento=False)
-        descartadas = pendientes.filter(entrega_complemento_intentos__gte=self.LIMITE_INTENTOS_COMPLEMENTO).count()
+        base = RutVisita.objects.filter(estado_entregado=True, estado_entregado_complemento=False)
+        terminal = base.filter(entrega_complemento_terminal=True).count()
+        reintentables = base.filter(entrega_complemento_terminal=False)
+        descartadas = reintentables.filter(entrega_complemento_intentos__gte=self.LIMITE_INTENTOS_COMPLEMENTO).count()
         return Response({
-            'pendientes': pendientes.count() - descartadas,
+            'pendientes': reintentables.count() - descartadas,
             'descartadas': descartadas,
+            'terminal': terminal,
             'lote': self.LIMITE_LOTE_COMPLEMENTO,
         }, status=status.HTTP_200_OK)
 

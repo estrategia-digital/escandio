@@ -47,6 +47,7 @@ class RutVisita(models.Model):
     estado_entregado = models.BooleanField(default = False)
     estado_entregado_complemento = models.BooleanField(default = False)
     entrega_complemento_intentos = models.PositiveIntegerField(default=0)
+    entrega_complemento_terminal = models.BooleanField(default = False)
     estado_novedad = models.BooleanField(default = False)
     estado_devolucion = models.BooleanField(default = False)
     orden = models.IntegerField(default=0)

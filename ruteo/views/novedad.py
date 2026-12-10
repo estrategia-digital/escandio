@@ -234,11 +234,14 @@ class RutNovedadViewSet(RolMixin, viewsets.ModelViewSet):
 
     @action(detail=False, methods=["get"], url_path=r'nuevo_complemento/resumen',)
     def nuevo_complemento_resumen_action(self, request):
-        pendientes = RutNovedad.objects.filter(nuevo_complemento=False)
-        descartadas = pendientes.filter(nuevo_complemento_intentos__gte=self.LIMITE_INTENTOS_COMPLEMENTO).count()
+        base = RutNovedad.objects.filter(nuevo_complemento=False)
+        terminal = base.filter(nuevo_complemento_terminal=True).count()
+        reintentables = base.filter(nuevo_complemento_terminal=False)
+        descartadas = reintentables.filter(nuevo_complemento_intentos__gte=self.LIMITE_INTENTOS_COMPLEMENTO).count()
         return Response({
-            'pendientes': pendientes.count() - descartadas,
+            'pendientes': reintentables.count() - descartadas,
             'descartadas': descartadas,
+            'terminal': terminal,
             'lote': self.LIMITE_LOTE_COMPLEMENTO,
         }, status=status.HTTP_200_OK)
 
