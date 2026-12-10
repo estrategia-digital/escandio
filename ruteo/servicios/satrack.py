@@ -77,7 +77,7 @@ class SatrackUbicacionServicio:
                 continue
             latitud = evento.get('latitude')
             longitud = evento.get('longitude')
-            if latitud is None or longitud is None:
+            if not latitud or not longitud:
                 continue
             vehiculo.latitud = latitud
             vehiculo.longitud = longitud
