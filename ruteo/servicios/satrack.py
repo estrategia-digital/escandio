@@ -53,7 +53,11 @@ class SatrackUbicacionServicio:
 
     @classmethod
     def _posiciones_actuales(cls, vehiculos):
-        return [cls._posicion(vehiculo) for vehiculo in vehiculos]
+        return [
+            cls._posicion(vehiculo)
+            for vehiculo in vehiculos
+            if vehiculo.latitud and vehiculo.longitud
+        ]
 
     @classmethod
     def refrescar(cls):
