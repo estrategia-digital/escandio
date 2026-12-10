@@ -8,7 +8,7 @@ from utilidades.satrack import SatrackCliente
 
 logger = logging.getLogger(__name__)
 
-_ULTIMA_CONSULTA = {}
+_CACHE = {}
 
 
 class SatrackUbicacionServicio:
@@ -52,14 +52,6 @@ class SatrackUbicacionServicio:
         return posicion
 
     @classmethod
-    def _posiciones_actuales(cls, vehiculos):
-        return [
-            cls._posicion(vehiculo)
-            for vehiculo in vehiculos
-            if vehiculo.latitud and vehiculo.longitud
-        ]
-
-    @classmethod
     def refrescar(cls):
         if not SatrackCliente.configurado():
             return {'error': True, 'mensaje': 'Satrack no está configurado en el servidor'}
@@ -69,9 +61,9 @@ class SatrackUbicacionServicio:
             return {'error': False, 'posiciones': []}
 
         schema = connection.schema_name
-        ultima = _ULTIMA_CONSULTA.get(schema)
-        if ultima and (timezone.now() - ultima).total_seconds() < cls.TTL_SEGUNDOS:
-            return {'error': False, 'cache': True, 'posiciones': cls._posiciones_actuales(vehiculos)}
+        cacheado = _CACHE.get(schema)
+        if cacheado and (timezone.now() - cacheado['momento']).total_seconds() < cls.TTL_SEGUNDOS:
+            return {'error': False, 'cache': True, 'posiciones': cacheado['posiciones']}
 
         por_placa = {vehiculo.placa: vehiculo for vehiculo in vehiculos}
         resultado = SatrackCliente().ultima_ubicacion(list(por_placa.keys()))
@@ -92,5 +84,5 @@ class SatrackUbicacionServicio:
             vehiculo.save(update_fields=['latitud', 'longitud'])
             posiciones.append(cls._posicion(vehiculo, evento))
 
-        _ULTIMA_CONSULTA[schema] = timezone.now()
+        _CACHE[schema] = {'momento': timezone.now(), 'posiciones': posiciones}
         return {'error': False, 'posiciones': posiciones}
