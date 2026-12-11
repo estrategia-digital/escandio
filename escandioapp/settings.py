@@ -1,6 +1,7 @@
 from pathlib import Path
 from datetime import timedelta
 from decouple import config
+from django.core.exceptions import ImproperlyConfigured
 try:
     import sentry_sdk
     from sentry_sdk.integrations.django import DjangoIntegration
@@ -17,13 +18,15 @@ BASE_DIR = Path(__file__).resolve().parent.parent
 # Quick-start development settings - unsuitable for production
 # See https://docs.djangoproject.com/en/6.0/howto/deployment/checklist/
 
-# SECURITY WARNING: keep the secret key used in production secret!
-SECRET_KEY = 'django-insecure-x)e8ci34g3_w6y6&p-=4lcnn2z@jnic9#4h(s8&8bhq_jz9mj!'
+SECRET_KEY = config('SECRET_KEY', default='django-insecure-dev-only-change-me')
 
 # Se apaga automaticamente en prod (ENV='prod' en el .env del server) y queda
 # True en dev/test. Con DEBUG=True Django acumula connection.queries por la
 # vida del worker -> fue la causa del OOM del backend el 2026-06-01.
 DEBUG = config('ENV', default='dev') != 'prod'
+
+if not DEBUG and SECRET_KEY.startswith('django-insecure'):
+    raise ImproperlyConfigured('SECRET_KEY debe definirse en .env en produccion')
 
 # === Sentry (observabilidad de errores) ===
 # DORMIDO si no hay SENTRY_DSN (dev/local no envia nada). Captura los 500 NO
@@ -246,7 +249,8 @@ SIMPLE_JWT = {
     'REFRESH_TOKEN_LIFETIME': timedelta(days=30),
     'ROTATE_REFRESH_TOKENS': True,
     'BLACKLIST_AFTER_ROTATION': True,
-    'UPDATE_LAST_LOGIN': True,    
+    'UPDATE_LAST_LOGIN': True,
+    'SIGNING_KEY': config('JWT_SIGNING_KEY', default=SECRET_KEY),    
 }
 
 AUTH_USER_MODEL = 'contenedor.User'
