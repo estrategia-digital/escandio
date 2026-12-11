@@ -4,8 +4,10 @@ from rest_framework_simplejwt import views as jwt_views
 from rest_framework import permissions
 from contenedor.views.seguridad import Login, AdminLogin
 from ruteo.views.externo import crear_guia, consultar_estado
+from escandioapp.health import health
 
 urlpatterns = [
+    path('health/', health, name='health'),
     path('admin/', admin.site.urls),
     path('ruteo/', include("ruteo.urls")),
     path('general/', include("general.urls")),
