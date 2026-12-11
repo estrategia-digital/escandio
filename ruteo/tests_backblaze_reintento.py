@@ -51,13 +51,14 @@ class BackblazeReintentoTests(SimpleTestCase):
     @patch('utilidades.backblaze.time.sleep', lambda *a: None)
     def test_descargar_reintenta_ante_error_y_tiene_exito(self):
         bucket = MagicMock()
-        ok = MagicMock(response='contenido')
+        ok = MagicMock(response=MagicMock(content=b'contenido'))
         bucket.download_file_by_id.side_effect = [B2Error('500'), ok]
 
         result = self._backblaze(bucket).descargar('archivo-id')
 
-        self.assertEqual(result, 'contenido')
+        self.assertEqual(result, b'contenido')
         self.assertEqual(bucket.download_file_by_id.call_count, 2)
+        ok.response.close.assert_called_once()
 
     @patch('utilidades.backblaze.config', lambda k: 'ruteoco')
     @patch('utilidades.backblaze.time.sleep', lambda *a: None)
