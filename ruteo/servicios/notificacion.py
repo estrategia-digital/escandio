@@ -40,8 +40,8 @@ class NotificacionServicio():
             'listo el monto exacto. ¡Gracias por tu atención! 😁'
         ),
         'en_camino': (
-            '¡Hola, {0}! 🚚 Tu pedido {1} salió hacia tu dirección. Te avisaremos cuando '
-            'esté cerca. ¡Mantente pendiente! 📦'
+            '¡Hola, {0}! 🚚 Tu pedido {1} ya va en camino hacia tu dirección. Te pedimos '
+            'estar pendiente para recibirlo. ¡Gracias por tu compra! 📦'
         ),
         'proximo': (
             '¡Hola, {0}! 📍 Tu pedido {1} llegará en aproximadamente {2} minutos. Por favor '
