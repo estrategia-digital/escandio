@@ -1,11 +1,12 @@
 import logging
 import re
 from django.db import connection, transaction
+from django.db.models import OuterRef, Subquery
 from django.utils import timezone
 from rest_framework import viewsets, permissions, status
 from rest_framework.decorators import action
 from rest_framework.response import Response
-from rest_framework.filters import OrderingFilter
+from rest_framework.filters import OrderingFilter, SearchFilter
 from django_filters.rest_framework import DjangoFilterBackend
 from contenedor.models import Contenedor, CtnWhatsappConexion
 from mensajeria.models import MsjConversacion, MsjMensaje
@@ -24,9 +25,18 @@ class MsjConversacionViewSet(RolMixin, viewsets.ModelViewSet):
     acciones_lectura = ['mensajes', 'plantillas']
     queryset = MsjConversacion.objects.all()
     serializer_class = MsjConversacionSerializador
-    filter_backends = [DjangoFilterBackend, OrderingFilter]
+    filter_backends = [DjangoFilterBackend, OrderingFilter, SearchFilter]
     filterset_fields = ['estado', 'asignada_a', 'requiere_apoyo']
     ordering_fields = ['ultimo_mensaje_fecha', 'id', 'no_leidos']
+    search_fields = ['cliente_nombre', 'cliente_telefono']
+
+    def get_queryset(self):
+        ultimo = MsjMensaje.objects.filter(conversacion=OuterRef('pk')).order_by('-id')
+        return super().get_queryset().annotate(
+            _ultimo_contenido=Subquery(ultimo.values('contenido')[:1]),
+            _ultimo_tipo=Subquery(ultimo.values('tipo')[:1]),
+            _ultimo_direccion=Subquery(ultimo.values('direccion')[:1]),
+        )
 
     def _obtener_conexion(self):
         # Devuelve la conexion del schema actual sin filtrar por estado, para que
