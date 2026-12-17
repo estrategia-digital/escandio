@@ -126,9 +126,20 @@ class WebhookServicio:
                 # Otros tipos (nfm_reply de Flows, etc.): no los usamos en el piloto.
                 logger.warning('Webhook: interactive.type no soportado: %s', inter_tipo)
             tipo_modelo = MsjMensaje.TIPO_TEXTO
+        elif tipo_mensaje == 'sticker':
+            contenido = 'Sticker'
+            tipo_modelo = MsjMensaje.TIPO_TEXTO
+        elif tipo_mensaje == 'reaction':
+            emoji = (mensaje.get('reaction') or {}).get('emoji') or ''
+            contenido = f'Reaccionó {emoji}'.strip()
+            tipo_modelo = MsjMensaje.TIPO_TEXTO
         else:
             tipo_modelo = MsjMensaje.TIPO_TEXTO
-            contenido = f'[tipo no soportado: {tipo_mensaje}]'
+            contenido = {
+                'contacts': 'Contacto compartido',
+                'order': 'Pedido',
+                'unsupported': 'Mensaje no compatible',
+            }.get(tipo_mensaje, 'Mensaje no compatible')
 
         ahora = timezone.now()
         wamid = mensaje.get('id')
