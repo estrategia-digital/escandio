@@ -1,7 +1,7 @@
 import logging
 import re
 from django.db import connection, transaction
-from django.db.models import OuterRef, Subquery
+from django.db.models import Exists, OuterRef, Subquery
 from django.utils import timezone
 from rest_framework import viewsets, permissions, status
 from rest_framework.decorators import action
@@ -32,11 +32,18 @@ class MsjConversacionViewSet(RolMixin, viewsets.ModelViewSet):
 
     def get_queryset(self):
         ultimo = MsjMensaje.objects.filter(conversacion=OuterRef('pk')).order_by('-id')
-        return super().get_queryset().annotate(
+        qs = super().get_queryset().annotate(
             _ultimo_contenido=Subquery(ultimo.values('contenido')[:1]),
             _ultimo_tipo=Subquery(ultimo.values('tipo')[:1]),
             _ultimo_direccion=Subquery(ultimo.values('direccion')[:1]),
         )
+        if self.request.query_params.get('respondida') in ('true', '1', 'True'):
+            entrantes = MsjMensaje.objects.filter(
+                conversacion=OuterRef('pk'),
+                direccion=MsjMensaje.DIRECCION_ENTRADA,
+            )
+            qs = qs.filter(Exists(entrantes))
+        return qs
 
     def _obtener_conexion(self):
         # Devuelve la conexion del schema actual sin filtrar por estado, para que
