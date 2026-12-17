@@ -51,6 +51,7 @@ MAX_PALABRAS_PLACA = 6     # mensajes más largos NO se tratan como inicio por p
 # Antigüedad máxima (días) del despacho que resolvemos por placa/número. Configurable
 # por entorno: en QA se puede subir (ej. 400) para probar con data vieja; prod deja 7.
 DIAS_VENTANA_PLACA = config('LOGY_DIAS_VENTANA_PLACA', default=7, cast=int)
+LOGY_HABILITADO = config('LOGY_HABILITADO', default=True, cast=bool)
 _PLACA_RE = re.compile(r'[A-Z]{3}\s*-?\s*\d{2,3}[A-Z]?')
 
 
@@ -488,6 +489,9 @@ def procesar_entrante_conductor(telefono, texto, conexion, opcion_id=None):
     `opcion_id` es el id del botón/fila que tocó el conductor (ej. 'guia:6733712');
     None si escribió texto. El schema del tenant ya viene seteado por el webhook.
     """
+    if not LOGY_HABILITADO:
+        return None
+
     from mensajeria.servicios.whatsapp_cliente import WhatsappCliente
 
     # Cierra sesiones abandonadas (sin actividad hace rato): no quedan colgadas
