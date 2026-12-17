@@ -1,14 +1,15 @@
 import logging
 import re
 from django.db import connection, transaction
-from django.db.models import Exists, OuterRef, Subquery
+from django.db.models import Exists, OuterRef, Subquery, Sum
 from django.utils import timezone
 from rest_framework import viewsets, permissions, status
 from rest_framework.decorators import action
 from rest_framework.response import Response
 from rest_framework.filters import OrderingFilter, SearchFilter
 from django_filters.rest_framework import DjangoFilterBackend
-from contenedor.models import Contenedor, CtnWhatsappConexion
+from contenedor.models import Contenedor, CtnWhatsappConexion, User
+from ruteo.models.visita import RutVisita
 from mensajeria.models import MsjConversacion, MsjMensaje
 from mensajeria.serializers.conversacion import MsjConversacionSerializador
 from mensajeria.serializers.mensaje import MsjMensajeSerializador
@@ -22,7 +23,7 @@ logger = logging.getLogger(__name__)
 class MsjConversacionViewSet(RolMixin, viewsets.ModelViewSet):
     modulo = 'mensajeria'
     # mensajes y plantillas son solo lectura; resto (marcar-leido, cerrar, reabrir, enviar, iniciar) requieren editar.
-    acciones_lectura = ['mensajes', 'plantillas']
+    acciones_lectura = ['mensajes', 'plantillas', 'resumen', 'pedido']
     queryset = MsjConversacion.objects.all()
     serializer_class = MsjConversacionSerializador
     filter_backends = [DjangoFilterBackend, OrderingFilter, SearchFilter]
@@ -250,6 +251,61 @@ class MsjConversacionViewSet(RolMixin, viewsets.ModelViewSet):
                 ],
             })
         return Response(items)
+
+    @action(detail=False, methods=['get'])
+    def resumen(self, request):
+        qs = MsjConversacion.objects.filter(estado=MsjConversacion.ESTADO_ABIERTA)
+        return Response({
+            'no_leidas': qs.filter(no_leidos__gt=0).count(),
+            'mensajes_no_leidos': qs.aggregate(total=Sum('no_leidos'))['total'] or 0,
+            'requiere_apoyo': qs.filter(requiere_apoyo=True).count(),
+        })
+
+    @action(detail=True, methods=['get'])
+    def pedido(self, request, pk=None):
+        conversacion = self.get_object()
+        if not conversacion.visita_id:
+            return Response({'pedido': None})
+        visita = RutVisita.objects.select_related('despacho', 'despacho__vehiculo').filter(
+            pk=conversacion.visita_id
+        ).first()
+        if not visita:
+            return Response({'pedido': None})
+
+        despacho = visita.despacho
+        conductor = None
+        if despacho and despacho.conductor_id:
+            u = User.objects.filter(pk=despacho.conductor_id).values('nombre', 'apellido').first()
+            if u:
+                conductor = f"{u['nombre'] or ''} {u['apellido'] or ''}".strip() or None
+
+        if visita.estado_entregado:
+            estado = 'entregado'
+        elif visita.estado_novedad:
+            estado = 'novedad'
+        elif visita.estado_despacho:
+            estado = 'en_ruta'
+        else:
+            estado = 'pendiente'
+
+        return Response({'pedido': {
+            'visita_id': visita.id,
+            'numero': visita.numero,
+            'documento': visita.documento,
+            'destinatario': visita.destinatario,
+            'direccion': visita.destinatario_direccion,
+            'telefono': visita.destinatario_telefono,
+            'estado': estado,
+            'cobro': visita.cobro,
+            'fecha': visita.fecha,
+            'fecha_entrega': visita.fecha_entrega,
+            'despacho_id': despacho.id if despacho else None,
+            'despacho_fecha': despacho.fecha if despacho else None,
+            'conductor': conductor,
+            'placa': despacho.vehiculo.placa if despacho and despacho.vehiculo_id else None,
+            'cita_inicio': visita.cita_inicio,
+            'cita_fin': visita.cita_fin,
+        }})
 
     @action(detail=False, methods=['post'])
     def iniciar(self, request):

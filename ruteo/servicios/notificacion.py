@@ -235,6 +235,7 @@ class NotificacionServicio():
                             'nombre': visita['destinatario'] or 'Cliente',
                             'documentos': [],
                             'cobro_total': Decimal('0'),
+                            'visita_id': visita['id'],
                         }
                     documento = visita['documento'] or ''
                     if documento:
@@ -294,6 +295,7 @@ class NotificacionServicio():
                         resultado=resultado,
                         variables=variables,
                         plantilla_nombre=plantilla_efectiva,
+                        visita_id=datos.get('visita_id'),
                     )
 
                 logger.info(
@@ -529,6 +531,7 @@ class NotificacionServicio():
                     resultado=resultado,
                     variables=variables,
                     plantilla_nombre=plantilla,
+                    visita_id=visita['id'],
                 )
             except Exception as e:
                 logger.exception(f'Visita {visita_id}: error en notificacion [{plantilla}]: {e}')
@@ -548,16 +551,22 @@ class NotificacionServicio():
         }
 
     @staticmethod
-    def _registrar_en_inbox(telefono, nombre_cliente, resultado, variables, plantilla_nombre=None):
+    def _registrar_en_inbox(telefono, nombre_cliente, resultado, variables, plantilla_nombre=None, visita_id=None):
         """Guarda el envío como MsjMensaje saliente para que quede trazabilidad en el inbox."""
         try:
             conversacion, _ = MsjConversacion.objects.get_or_create(
                 cliente_telefono=telefono,
-                defaults={'cliente_nombre': nombre_cliente},
+                defaults={'cliente_nombre': nombre_cliente, 'visita_id': visita_id},
             )
+            cambios = []
             if nombre_cliente and not conversacion.cliente_nombre:
                 conversacion.cliente_nombre = nombre_cliente
-                conversacion.save(update_fields=['cliente_nombre', 'fecha_actualizacion'])
+                cambios.append('cliente_nombre')
+            if visita_id and conversacion.visita_id != visita_id:
+                conversacion.visita_id = visita_id
+                cambios.append('visita_id')
+            if cambios:
+                conversacion.save(update_fields=cambios + ['fecha_actualizacion'])
 
             exito = not resultado.get('error')
             plantilla = plantilla_nombre or NotificacionServicio.PLANTILLA_DESPACHO
