@@ -27,6 +27,8 @@ class WebhookServicio:
         }
     """
 
+    AUTORESPUESTA = '¡Hola! Gracias por escribirnos 🙌 En un momento un asesor te responde.'
+
     @staticmethod
     def _normalizar_telefono(telefono):
         if not telefono:
@@ -160,6 +162,8 @@ class WebhookServicio:
                 conversacion.cliente_nombre = cliente_nombre
             if conversacion.estado == MsjConversacion.ESTADO_CERRADA:
                 conversacion.estado = MsjConversacion.ESTADO_ABIERTA
+            era_pendiente = conversacion.pendiente_respuesta
+            conversacion.pendiente_respuesta = True
             conversacion.ultimo_mensaje_fecha = ahora
             conversacion.fecha_ventana_24h = ahora
             conversacion.no_leidos = (conversacion.no_leidos or 0) + 1
@@ -185,7 +189,30 @@ class WebhookServicio:
             except Exception:
                 logger.exception('Webhook: fallo el agente de conductores para %s', telefono)
 
+        if not era_pendiente and conexion is not None:
+            cls._enviar_autorespuesta(conexion, conversacion, telefono)
+
         return {'ok': True, 'mensaje_id': msj.id, 'conversacion_id': conversacion.id}
+
+    @classmethod
+    def _enviar_autorespuesta(cls, conexion, conversacion, telefono):
+        from mensajeria.servicios.whatsapp_cliente import WhatsappCliente
+        try:
+            resultado = WhatsappCliente(conexion).enviar_texto(telefono, cls.AUTORESPUESTA)
+            MsjMensaje.objects.create(
+                conversacion=conversacion,
+                direccion=MsjMensaje.DIRECCION_SALIDA,
+                tipo=MsjMensaje.TIPO_TEXTO,
+                contenido=cls.AUTORESPUESTA,
+                whatsapp_message_id=resultado.get('message_id'),
+                estado=MsjMensaje.ESTADO_ENVIADO if not resultado.get('error') else MsjMensaje.ESTADO_ERROR,
+                error_mensaje=(str(resultado.get('mensaje'))[:500] if resultado.get('error') else None),
+                metadata={'auto': True, 'raw': resultado.get('raw')},
+            )
+            conversacion.ultimo_mensaje_fecha = timezone.now()
+            conversacion.save(update_fields=['ultimo_mensaje_fecha', 'fecha_actualizacion'])
+        except Exception:
+            logger.exception('Webhook: fallo enviar autorespuesta a %s', telefono)
 
     @classmethod
     def _procesar_estado(cls, estado):

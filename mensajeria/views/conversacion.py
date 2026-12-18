@@ -27,7 +27,7 @@ class MsjConversacionViewSet(RolMixin, viewsets.ModelViewSet):
     queryset = MsjConversacion.objects.all()
     serializer_class = MsjConversacionSerializador
     filter_backends = [DjangoFilterBackend, OrderingFilter, SearchFilter]
-    filterset_fields = ['estado', 'asignada_a', 'requiere_apoyo']
+    filterset_fields = ['estado', 'asignada_a', 'requiere_apoyo', 'pendiente_respuesta']
     ordering_fields = ['ultimo_mensaje_fecha', 'id', 'no_leidos']
     search_fields = ['cliente_nombre', 'cliente_telefono']
 
@@ -197,7 +197,8 @@ class MsjConversacionViewSet(RolMixin, viewsets.ModelViewSet):
                     metadata=resultado.get('raw'),
                 )
                 conversacion.ultimo_mensaje_fecha = timezone.now()
-                conversacion.save(update_fields=['ultimo_mensaje_fecha', 'fecha_actualizacion'])
+                conversacion.pendiente_respuesta = False
+                conversacion.save(update_fields=['ultimo_mensaje_fecha', 'pendiente_respuesta', 'fecha_actualizacion'])
         except Exception as e:
             # El mensaje ya salio a WhatsApp pero no se pudo guardar en DB.
             # Loguear con wamid para reconciliacion manual.

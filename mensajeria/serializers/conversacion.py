@@ -20,7 +20,7 @@ class MsjConversacionSerializador(serializers.ModelSerializer):
         fields = [
             'id', 'cliente_telefono', 'cliente_nombre', 'visita_id', 'estado',
             'asignada_a', 'asignada_a__nombre', 'ultimo_mensaje_fecha', 'no_leidos',
-            'requiere_apoyo', 'fecha_ventana_24h', 'fecha', 'fecha_actualizacion',
+            'requiere_apoyo', 'pendiente_respuesta', 'fecha_ventana_24h', 'fecha', 'fecha_actualizacion',
             'ultimo_mensaje_preview', 'ultimo_mensaje_entrante',
         ]
         select_related_fields = ['asignada_a']

@@ -20,6 +20,7 @@ class MsjConversacion(models.Model):
     # Lo prende LOGY (el bot) cuando pasa la conversación a un asesor humano; lo
     # apaga cuando el bot se reactiva o el asesor la marca resuelta.
     requiere_apoyo = models.BooleanField(default=False)
+    pendiente_respuesta = models.BooleanField(default=False)
     fecha_ventana_24h = models.DateTimeField(null=True, blank=True)
     fecha = models.DateTimeField(auto_now_add=True)
     fecha_actualizacion = models.DateTimeField(auto_now=True)
