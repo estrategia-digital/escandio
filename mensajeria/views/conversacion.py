@@ -198,7 +198,11 @@ class MsjConversacionViewSet(RolMixin, viewsets.ModelViewSet):
                 )
                 conversacion.ultimo_mensaje_fecha = timezone.now()
                 conversacion.pendiente_respuesta = False
-                conversacion.save(update_fields=['ultimo_mensaje_fecha', 'pendiente_respuesta', 'fecha_actualizacion'])
+                campos = ['ultimo_mensaje_fecha', 'pendiente_respuesta', 'fecha_actualizacion']
+                if request.user.is_authenticated and conversacion.asignada_a_id != request.user.id:
+                    conversacion.asignada_a = request.user
+                    campos.append('asignada_a')
+                conversacion.save(update_fields=campos)
         except Exception as e:
             # El mensaje ya salio a WhatsApp pero no se pudo guardar en DB.
             # Loguear con wamid para reconciliacion manual.
