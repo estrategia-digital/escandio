@@ -197,7 +197,7 @@ class WebhookServicio:
             conversacion=conversacion,
             direccion=MsjMensaje.DIRECCION_SALIDA,
             fecha__gte=ahora - timedelta(hours=6),
-        ).exists()
+        ).exclude(tipo=MsjMensaje.TIPO_TEMPLATE).exists()
         if debe_saludar:
             cls._enviar_autorespuesta(conexion, conversacion, telefono)
 
