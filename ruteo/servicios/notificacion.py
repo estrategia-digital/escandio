@@ -363,6 +363,13 @@ class NotificacionServicio():
                 v.get('destinatario') or 'Cliente',
                 v.get('documento') or 'tu pedido',
             ],
+            cobro_plantilla='entrega_tarifa',
+            cobro_variables=lambda v, empresa, monto: [
+                v.get('destinatario') or 'Cliente',
+                empresa,
+                v.get('documento') or 'tu pedido',
+                monto,
+            ],
             schema_name=schema_name,
             nombre_empresa=nombre_empresa,
             contenedor_id=contenedor_id,
@@ -450,7 +457,7 @@ class NotificacionServicio():
         }
 
     @staticmethod
-    def _notificar_evento_visita(visita_id, plantilla, armar_variables, schema_name=None, nombre_empresa=None, contenedor_id=None):
+    def _notificar_evento_visita(visita_id, plantilla, armar_variables, schema_name=None, nombre_empresa=None, contenedor_id=None, cobro_plantilla=None, cobro_variables=None):
         """Helper común para mandar una plantilla referente a UNA visita.
 
         `armar_variables` es callable(visita_dict, nombre_empresa) -> list[str] con
@@ -473,7 +480,7 @@ class NotificacionServicio():
         try:
             connection.set_schema(schema_name)
             visita = RutVisita.objects.filter(pk=visita_id).values(
-                'id', 'destinatario', 'destinatario_telefono', 'documento',
+                'id', 'destinatario', 'destinatario_telefono', 'documento', 'cobro',
             ).first()
         finally:
             connection.set_schema_to_public()
@@ -487,7 +494,15 @@ class NotificacionServicio():
             logger.info(f'Visita {visita_id}: sin telefono valido para [{plantilla}]')
             return {'enviado': False, 'razon': 'sin_telefono', 'mensaje': 'La visita no tiene teléfono válido', 'destinatarios': 0}
 
-        variables = armar_variables(visita, nombre_empresa_final)
+        try:
+            cobro_visita = float(visita.get('cobro') or 0)
+        except (TypeError, ValueError):
+            cobro_visita = 0
+        if cobro_plantilla and cobro_variables and cobro_visita > 0:
+            plantilla = cobro_plantilla
+            variables = cobro_variables(visita, nombre_empresa_final, NotificacionServicio._formatear_monto(cobro_visita))
+        else:
+            variables = armar_variables(visita, nombre_empresa_final)
 
         def enviar():
             try:

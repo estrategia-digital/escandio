@@ -1,6 +1,6 @@
 import logging
 import re
-from datetime import timedelta
+from datetime import datetime, timedelta, timezone as dt_timezone
 from django.db import connection, transaction
 from django.utils import timezone
 from contenedor.models import CtnWhatsappConexion
@@ -144,6 +144,10 @@ class WebhookServicio:
             }.get(tipo_mensaje, 'Mensaje no compatible')
 
         ahora = timezone.now()
+        try:
+            fecha_meta = datetime.fromtimestamp(int(mensaje.get('timestamp')), dt_timezone.utc)
+        except (TypeError, ValueError, OSError):
+            fecha_meta = ahora
         wamid = mensaje.get('id')
         # Idempotencia: Meta reintenta webhooks (especialmente en errores transitorios).
         # Si ya procesamos este wamid, salir sin crear duplicado.
@@ -162,10 +166,10 @@ class WebhookServicio:
                 conversacion.cliente_nombre = cliente_nombre
             if conversacion.estado == MsjConversacion.ESTADO_CERRADA:
                 conversacion.estado = MsjConversacion.ESTADO_ABIERTA
-            era_pendiente = conversacion.pendiente_respuesta
             conversacion.pendiente_respuesta = True
             conversacion.ultimo_mensaje_fecha = ahora
-            conversacion.fecha_ventana_24h = ahora
+            if not conversacion.fecha_ventana_24h or fecha_meta > conversacion.fecha_ventana_24h:
+                conversacion.fecha_ventana_24h = fecha_meta
             conversacion.no_leidos = (conversacion.no_leidos or 0) + 1
             conversacion.save()
 
@@ -189,7 +193,12 @@ class WebhookServicio:
             except Exception:
                 logger.exception('Webhook: fallo el agente de conductores para %s', telefono)
 
-        if not era_pendiente and conexion is not None:
+        debe_saludar = conexion is not None and not MsjMensaje.objects.filter(
+            conversacion=conversacion,
+            direccion=MsjMensaje.DIRECCION_SALIDA,
+            fecha__gte=ahora - timedelta(hours=6),
+        ).exists()
+        if debe_saludar:
             cls._enviar_autorespuesta(conexion, conversacion, telefono)
 
         return {'ok': True, 'mensaje_id': msj.id, 'conversacion_id': conversacion.id}

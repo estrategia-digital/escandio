@@ -383,11 +383,14 @@ class ContenedorViewSet(viewsets.ModelViewSet):
 
         from ruteo.models.despacho import RutDespacho
         from ruteo.models.visita import RutVisita
-        from ruteo.models.notificacion import RutNotificacion
+        from mensajeria.models import MsjMensaje
 
         contenedores = Contenedor.objects.exclude(schema_name='public').values(
             'id', 'schema_name', 'nombre', 'fecha_ultima_conexion'
         ).order_by('nombre')
+
+        if request.query_params.get('formato') == 'xlsx_detalle':
+            return self._generar_excel_detalle(contenedores, fecha_desde, fecha_hasta)
 
         resultados = []
         totales = {
@@ -426,11 +429,12 @@ class ContenedorViewSet(viewsets.ModelViewSet):
                         fecha__date__lte=fecha_hasta,
                     ).count()
 
-                    whatsapp_enviados = RutNotificacion.objects.filter(
-                        estado_enviado=True,
+                    whatsapp_enviados = MsjMensaje.objects.filter(
+                        direccion=MsjMensaje.DIRECCION_SALIDA,
+                        tipo=MsjMensaje.TIPO_TEMPLATE,
                         fecha__date__gte=fecha_desde,
                         fecha__date__lte=fecha_hasta,
-                    ).count()
+                    ).exclude(estado=MsjMensaje.ESTADO_ERROR).count()
 
                 datos = {
                     'contenedor_id': contenedor['id'],
@@ -587,6 +591,76 @@ class ContenedorViewSet(viewsets.ModelViewSet):
             content_type='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
         )
         response['Content-Disposition'] = f'attachment; filename="entregas_{fecha_desde}_{fecha_hasta}.xlsx"'
+        return response
+
+    def _generar_excel_detalle(self, contenedores, fecha_desde, fecha_hasta):
+        from openpyxl import Workbook
+        from openpyxl.styles import Font, Alignment, PatternFill
+        from ruteo.models.despacho import RutDespacho
+        from ruteo.models.visita import RutVisita
+
+        wb = Workbook()
+        ws = wb.active
+        ws.title = 'Detalle de entregas'
+
+        encabezados = ['Empresa', 'Guía', 'Documento', 'Tercero', 'Cliente', 'Destino', 'Teléfono', 'Estado', 'Fecha']
+        header_font = Font(bold=True, color='FFFFFF')
+        header_fill = PatternFill(start_color='0098D7', end_color='0098D7', fill_type='solid')
+        for col, titulo in enumerate(encabezados, 1):
+            celda = ws.cell(row=1, column=col, value=titulo)
+            celda.font = header_font
+            celda.fill = header_fill
+            celda.alignment = Alignment(horizontal='center')
+
+        fila = 2
+        for contenedor in contenedores:
+            nombre_empresa = contenedor['nombre'] or contenedor['schema_name']
+            try:
+                with schema_context(contenedor['schema_name']):
+                    despachos = dict(RutDespacho.objects.filter(
+                        estado_aprobado=True,
+                        estado_anulado=False,
+                        fecha__date__gte=fecha_desde,
+                        fecha__date__lte=fecha_hasta,
+                    ).values_list('id', 'fecha'))
+                    if not despachos:
+                        continue
+                    visitas = RutVisita.objects.filter(
+                        despacho_id__in=list(despachos.keys()),
+                    ).filter(
+                        Q(estado_entregado=True) | Q(estado_novedad=True),
+                    ).order_by('despacho_id', 'orden').values(
+                        'numero', 'documento', 'remitente', 'destinatario',
+                        'destinatario_direccion', 'destinatario_telefono',
+                        'estado_entregado', 'despacho_id',
+                    )
+                    for v in visitas:
+                        despacho_fecha = despachos.get(v['despacho_id'])
+                        ws.cell(row=fila, column=1, value=nombre_empresa)
+                        ws.cell(row=fila, column=2, value=v['numero'])
+                        ws.cell(row=fila, column=3, value=v['documento'])
+                        ws.cell(row=fila, column=4, value=v['remitente'])
+                        ws.cell(row=fila, column=5, value=v['destinatario'])
+                        ws.cell(row=fila, column=6, value=v['destinatario_direccion'])
+                        ws.cell(row=fila, column=7, value=v['destinatario_telefono'])
+                        ws.cell(row=fila, column=8, value='Entregado' if v['estado_entregado'] else 'Novedad')
+                        ws.cell(row=fila, column=9, value=despacho_fecha.strftime('%Y-%m-%d') if despacho_fecha else '')
+                        fila += 1
+            except Exception:
+                continue
+
+        anchos = [22, 16, 16, 22, 24, 34, 16, 12, 12]
+        for col, ancho in enumerate(anchos, 1):
+            ws.column_dimensions[chr(64 + col)].width = ancho
+
+        buffer = io.BytesIO()
+        wb.save(buffer)
+        buffer.seek(0)
+        response = HttpResponse(
+            buffer.getvalue(),
+            content_type='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
+        )
+        response['Content-Disposition'] = f'attachment; filename="detalle_entregas_{fecha_desde}_{fecha_hasta}.xlsx"'
         return response
 
     @action(detail=False, methods=["post"], url_path=r'conectar',)
