@@ -250,7 +250,7 @@ class ContenedorViewSet(viewsets.ModelViewSet):
         conexiones = {
             c.contenedor_id: c for c in CtnWhatsappConexion.objects.select_related('contenedor').all()
         }
-        from mensajeria.models import MsjMensaje
+        from mensajeria.models import MsjMensaje, MsjConversacion
         ahora = timezone.localtime()
         inicio_mes = ahora.replace(day=1, hour=0, minute=0, second=0, microsecond=0)
         for c in contenedores:
@@ -260,6 +260,9 @@ class ContenedorViewSet(viewsets.ModelViewSet):
             c['whatsapp_estado'] = conexion.estado if conexion else None
             c['whatsapp_error_mensaje'] = conexion.error_mensaje if conexion else None
             c['whatsapp_enviados_mes'] = 0
+            c['whatsapp_pendientes'] = 0
+            c['whatsapp_abiertas'] = 0
+            c['whatsapp_ultimo_mensaje'] = None
             if conexion:
                 with schema_context(c['schema_name']):
                     c['whatsapp_enviados_mes'] = MsjMensaje.objects.filter(
@@ -267,6 +270,11 @@ class ContenedorViewSet(viewsets.ModelViewSet):
                         tipo=MsjMensaje.TIPO_TEMPLATE,
                         fecha__gte=inicio_mes,
                     ).exclude(estado=MsjMensaje.ESTADO_ERROR).count()
+                    abiertas = MsjConversacion.objects.filter(estado=MsjConversacion.ESTADO_ABIERTA)
+                    c['whatsapp_abiertas'] = abiertas.count()
+                    c['whatsapp_pendientes'] = abiertas.filter(pendiente_respuesta=True).count()
+                    ultima = abiertas.order_by('-ultimo_mensaje_fecha').values_list('ultimo_mensaje_fecha', flat=True).first()
+                    c['whatsapp_ultimo_mensaje'] = ultima
         return Response(contenedores, status=status.HTTP_200_OK)
 
     @action(detail=False, methods=["get"], url_path=r'admin-whatsapp/numeros', permission_classes=[permissions.IsAdminUser])
