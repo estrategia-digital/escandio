@@ -250,12 +250,23 @@ class ContenedorViewSet(viewsets.ModelViewSet):
         conexiones = {
             c.contenedor_id: c for c in CtnWhatsappConexion.objects.select_related('contenedor').all()
         }
+        from mensajeria.models import MsjMensaje
+        ahora = timezone.localtime()
+        inicio_mes = ahora.replace(day=1, hour=0, minute=0, second=0, microsecond=0)
         for c in contenedores:
             conexion = conexiones.get(c['id'])
             c['whatsapp_phone_number_id'] = conexion.phone_number_id if conexion else None
             c['whatsapp_display'] = conexion.display_phone_number if conexion else None
             c['whatsapp_estado'] = conexion.estado if conexion else None
             c['whatsapp_error_mensaje'] = conexion.error_mensaje if conexion else None
+            c['whatsapp_enviados_mes'] = 0
+            if conexion:
+                with schema_context(c['schema_name']):
+                    c['whatsapp_enviados_mes'] = MsjMensaje.objects.filter(
+                        direccion=MsjMensaje.DIRECCION_SALIDA,
+                        tipo=MsjMensaje.TIPO_TEMPLATE,
+                        fecha__gte=inicio_mes,
+                    ).exclude(estado=MsjMensaje.ESTADO_ERROR).count()
         return Response(contenedores, status=status.HTTP_200_OK)
 
     @action(detail=False, methods=["get"], url_path=r'admin-whatsapp/numeros', permission_classes=[permissions.IsAdminUser])
